@@ -9,7 +9,7 @@ public record CouponResponseDTO(
     String code,
     String description,
     BigDecimal discountValue,
-    Instant expirateDate,
+    Instant expirationDate,
     String status,
     boolean published,
     boolean redeemed
