@@ -3,6 +3,7 @@ package com.example.exception;
 import com.example.dto.ApiErrorDTO;
 import com.example.dto.ApiResponseDTO;
 import jakarta.validation.ConstraintViolationException;
+import org.jetbrains.annotations.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -18,13 +19,13 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponseDTO<Void>> handleBusinessException(BusinessException ex) {
+    public ResponseEntity<@NotNull ApiResponseDTO<Void>> handleBusinessException(BusinessException ex) {
         ApiErrorDTO error = new ApiErrorDTO("BUSINESS_ERROR", ex.getMessage(), null);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponseDTO.failure(error));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponseDTO<Void>> handleValidationException(MethodArgumentNotValidException ex) {
+    public ResponseEntity<@NotNull ApiResponseDTO<Void>> handleValidationException(MethodArgumentNotValidException ex) {
         Map<String, String> details = new LinkedHashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
             details.put(fieldError.getField(), fieldError.getDefaultMessage());
@@ -40,7 +41,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiResponseDTO<Void>> handleConstraintViolation(ConstraintViolationException ex) {
+    public ResponseEntity<@NotNull ApiResponseDTO<Void>> handleConstraintViolation(ConstraintViolationException ex) {
         ApiErrorDTO error = new ApiErrorDTO(
                 "VALIDATION_ERROR",
                 "Constraint validation failed",
@@ -51,7 +52,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiResponseDTO<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
+    public ResponseEntity<@NotNull ApiResponseDTO<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
         ApiErrorDTO error = new ApiErrorDTO(
                 "MALFORMED_REQUEST",
                 "Request body is invalid or malformed",
@@ -62,7 +63,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponseDTO<Void>> handleGenericException(Exception ex) {
+    public ResponseEntity<@NotNull ApiResponseDTO<Void>> handleGenericException(Exception ex) {
         ApiErrorDTO error = new ApiErrorDTO(
                 "INTERNAL_ERROR",
                 "Unexpected internal error",

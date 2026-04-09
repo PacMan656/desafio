@@ -76,6 +76,7 @@ public class Coupon {
             Boolean published,
             Clock clock
     ) {
+        // Ele chama os métodos de validação para garantir que os dados fornecidos atendam aos requisitos de negócio, como formato do código, valor do desconto e data de expiração. Se alguma validação falhar, uma BusinessException é lançada com uma mensagem apropriada.
         validateExpirationDate(expirationDate, clock);
         validateDiscountValue(discountValue);
         String sanitizedCode = sanitizeCode(code);
@@ -134,7 +135,7 @@ public class Coupon {
     }
 
     private static void validateDescription(String description) {
-        if (description == null || description.trim().isEmpty()) {
+        if (description == null || description.chars().allMatch(ch -> Character.isWhitespace(ch) || Character.isSpaceChar(ch))) {
             throw new BusinessException("Description is required");
         }
     }
