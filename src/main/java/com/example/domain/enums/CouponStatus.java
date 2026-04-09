@@ -1,4 +1,4 @@
-package com.example.domain.entity;
+package com.example.domain.enums;
 
 public enum CouponStatus {
     ACTIVE,

@@ -1,17 +1,16 @@
 package com.example.dto;
 
-import com.example.domain.Coupon;
-
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.Instant;
 import java.util.UUID;
 
-public record CoupomResponseDTO (
+public record CouponResponseDTO(
     UUID id,
     String code,
     String description,
     BigDecimal discountValue,
-    LocalDate expirateDate,
+    Instant expirateDate,
+    String status,
     boolean published,
     boolean redeemed
 

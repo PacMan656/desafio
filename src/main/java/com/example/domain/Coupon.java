@@ -1,42 +1,38 @@
 package com.example.domain;
 
-import com.example.domain.entity.CouponStatus;
+import com.example.domain.enums.CouponStatus;
 import com.example.exception.BusinessException;
-import jakarta.persistence.*;
-import lombok.Getter;
-import org.hibernate.annotations.SQLDelete;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.Where;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
-@Table(name = "cupons")
-@Getter
-@SQLDelete(sql = "UPDATE cupons SET status = 'DELETED' WHERE id = ?")
-@Where(clause = "status <> 'DELETED'")
+@Table(name = "coupons")
+@Where(clause = "deleted = false")
 public class Coupon {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true, length = 6)
     private String code;
 
     @Column(nullable = false)
     private String description;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal discountValue;
 
     @Column(nullable = false)
-    private LocalDate expirationDate;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private CouponStatus status;
+    private Instant expirationDate;
 
     @Column(nullable = false)
     private boolean published;
@@ -44,73 +40,152 @@ public class Coupon {
     @Column(nullable = false)
     private boolean redeemed;
 
-    // Construtor de proteção do Hiber
-    protected Coupon(){}
+    @Column(nullable = false)
+    private boolean deleted;
 
-    private Coupon(String code, String description, BigDecimal discountValue, LocalDate expirationDate, Boolean published){
+    protected Coupon() {
+    }
+
+    // O construtor privado é utilizado para garantir que os objetos Coupon sejam criados apenas por meio do método estático create, que encapsula toda a lógica de validação e criação do cupom. Isso ajuda a manter a integridade dos dados e a garantir que todas as regras de negócio sejam aplicadas corretamente.
+    private Coupon(
+            UUID id,
+            String code,
+            String description,
+            BigDecimal discountValue,
+            Instant expirationDate,
+            boolean published,
+            boolean redeemed,
+            boolean deleted
+    ) {
+        this.id = id;
         this.code = code;
         this.description = description;
         this.discountValue = discountValue;
         this.expirationDate = expirationDate;
-        this.status = CouponStatus.ACTIVE;
-        this.published = (published != null) ? published : false;
-        this.redeemed = false;
+        this.published = published;
+        this.redeemed = redeemed;
+        this.deleted = deleted;
     }
 
-    //Um cupom pode ser cadastrado a qualquer momento e possui como obrigatórios os campos:
-    public static Coupon create(String code, String description, BigDecimal discountValue,
-                                LocalDate expirationDate, Boolean published){
-
-        validateExpirationDate(expirationDate);
-        validateDiscountValue(discountValue);
+    // O metodo create que encapsula a lógica de criação do cupom, incluindo a sanitização do código, validação dos campos e geração do ID. Ele utiliza o Clock para validar a data de expiração em relação ao momento atual, o que facilita os testes unitários.
+    public static Coupon create(
+            String code,
+            String description,
+            BigDecimal discountValue,
+            Instant expirationDate,
+            Boolean published,
+            Clock clock
+    ) {
         String sanitizedCode = sanitizeCode(code);
 
-        if(description == null || description.isBlank()){
-            throw new BusinessException("Description is mandatory.");
-        }
-        return new Coupon(sanitizedCode,description, discountValue, expirationDate, published);
+        validateExpirationDate(expirationDate, clock);
+        validateDiscountValue(discountValue);
+        validateCode(sanitizedCode);
+        validateDescription(description);
+
+        return new Coupon(
+                UUID.randomUUID(),
+                sanitizedCode,
+                description.trim(),
+                discountValue,
+                expirationDate,
+                Boolean.TRUE.equals(published),
+                false,
+                false
+        );
     }
 
-    // O cupom nunca pode ser criado com data de expiração no passado.
-    private static void validateExpirationDate(LocalDate date){
-        if(date == null || date.isBefore(LocalDate.now())){
-            throw new BusinessException("");
+    // O metodo delete utiliza a abordagem de exclusão logica, conhecida como "soft delete". Em vez de remover fisicamente o registro do banco de dados, ele marca o cupom como excluído definindo o campo deleted como true. Isso permite manter um histórico completo dos cupons, incluindo aqueles que foram excluídos, e evita problemas relacionados à integridade referencial que podem ocorrer com exclusões físicas.
+    public void delete() {
+        if (this.deleted) {
+            throw new BusinessException("Coupon already deleted");
+        }
+        this.deleted = true;
+    }
+    // O metodo getStatus leva em consideração o estado de exclusão e expiração do cupom para determinar seu status atual
+    // Se o cupom estiver marcado como excluído, ele retorna DELETED. Caso contrário, verifica se a data de expiração já passou em relação ao relógio fornecido. Se estiver expirado, retorna INACTIVE. Caso contrário, retorna ACTIVE.
+    public CouponStatus getStatus(Clock clock) {
+        if (this.deleted) {
+            return CouponStatus.DELETED;
         }
 
+
+
+        if (this.expirationDate.isBefore(Instant.now(clock))) {
+            return CouponStatus.INACTIVE;
+        }
+
+        return CouponStatus.ACTIVE;
     }
 
-    //
-    private static void validateDiscountValue(BigDecimal discountValue){
-        if(discountValue == null || discountValue.compareTo(new BigDecimal("0.5")) < 0){
-            throw new BusinessException("");
+    // O metodo sanitizeCode é responsável por limpar o código do cupom, removendo quaisquer caracteres que não sejam alfanuméricos e convertendo-o para maiúsculas. Isso garante que o código do cupom seja consistente e fácil de comparar, independentemente de como o usuário o insira. Além disso, ele lança uma exceção se o código for nulo, garantindo que um código válido seja sempre fornecido.
+    private static String sanitizeCode(String code) {
+        if (code == null) {
+            throw new BusinessException("Code is required");
+        }
+        // Ele retorna o código limpo, removendo caracteres especiais e convertendo para maiúsculas, garantindo que o código do cupom seja consistente e fácil de comparar, independentemente de como o usuário o insira.
+        return code.replaceAll("[^a-zA-Z0-9]", "").toUpperCase();
+    }
+
+    // o validaCode é responsavel por garantir que o codigo do cupom atenda os requesitos de formato, contendo exatamente 6 caracteres alfanumericos.
+    private static void validateCode(String code) {
+        if (code.length() != 6) {
+            throw new BusinessException("Coupon code must contain exactly 6 alphanumeric characters");
         }
     }
 
-    //
-    private static String sanitizeCode(String code){
-        if(code == null) throw new BusinessException("Code is required");
-
-        String limpar = code.replaceAll("[^a-zA-Z0-9]", "");
-
-        if(limpar.length() !=6){
-            throw new BusinessException("Minimum discount value is 0.5");
-        }
-        return limpar.toUpperCase();
-    }
-
-    public void delete(){
-        if(this.status == CouponStatus.DELETED){
-            throw new BusinessException("");
+    private static void validateDescription(String description) {
+        if (description == null || description.trim().isEmpty()) {
+            throw new BusinessException("Description is required");
         }
     }
 
-    public void maskAsRedeemed(){
-        if(this.redeemed){
-            throw new BusinessException("");
+    private static void validateDiscountValue(BigDecimal discountValue) {
+        if (discountValue == null || discountValue.compareTo(new BigDecimal("0.5")) < 0) {
+            throw new BusinessException("Discount value must be at least 0.5");
         }
-        if(this.expirationDate.isBefore(LocalDate.now())){
-            throw new BusinessException("");
+    }
+
+    private static void validateExpirationDate(Instant expirationDate, Clock clock) {
+        Objects.requireNonNull(clock, "Clock is required");
+        if (expirationDate == null) {
+            throw new BusinessException("Expiration date is required");
         }
-        this.redeemed = true;
+
+        if (expirationDate.isBefore(Instant.now(clock))) {
+            throw new BusinessException("Expiration date cannot be in the past");
+        }
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public BigDecimal getDiscountValue() {
+        return discountValue;
+    }
+
+    public Instant getExpirationDate() {
+        return expirationDate;
+    }
+
+    public boolean isPublished() {
+        return published;
+    }
+
+    public boolean isRedeemed() {
+        return redeemed;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
     }
 }
