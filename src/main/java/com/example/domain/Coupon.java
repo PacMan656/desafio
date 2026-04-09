@@ -76,10 +76,9 @@ public class Coupon {
             Boolean published,
             Clock clock
     ) {
-        String sanitizedCode = sanitizeCode(code);
-
         validateExpirationDate(expirationDate, clock);
         validateDiscountValue(discountValue);
+        String sanitizedCode = sanitizeCode(code);
         validateCode(sanitizedCode);
         validateDescription(description);
 
